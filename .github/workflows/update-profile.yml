@@ -1,0 +1,68 @@
+name: Update profile pictures
+
+on:
+  schedule:
+    - cron: "23 18 * * *" # 毎日 3:23（日本時間）
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: profile-${{ github.ref }}
+
+jobs:
+  # プログラムを動かすのは、読み取りしかできないこちらだけ
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: python3 -m unittest discover -s tests
+
+      - name: Draw
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.repository_owner }}
+          PYTHONPATH: scripts
+        run: python3 -m profile_art "$LOGIN" "$RUNNER_TEMP/pictures"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: error
+          retention-days: 1
+
+  # 描けなかったときは動かないので、公開中の絵はそのまま残る
+  publish:
+    needs: draw
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # output ブランチに絵を置くため
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pictures
+
+      - name: Push to the output branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --initial-branch=output
+          git add -- city.svg snake.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Update profile pictures"
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f' \
+              push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" output
