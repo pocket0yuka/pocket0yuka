@@ -1,9 +1,9 @@
 """合計が500増えるごとに1つ建つ名所の絵。"""
 
 import math
-import re
 
 from .iso import box, face, mix, num, project, segment
+from .theme import recolor
 
 
 def at(x, y, drawing):
@@ -162,23 +162,12 @@ LANDMARKS = [fountain, cafe, clock_tower, ferris_wheel, merry_go_round, castle, 
 def gild(drawing):
     """絵の色を、明るさを保ったまま金色に置きかえる。"""
 
-    def gold(match):
-        digits = match[1]
-        if len(digits) == 3:
-            digits = "".join(c * 2 for c in digits)
-        r, g, b = (int(digits[i : i + 2], 16) for i in (0, 2, 4))
-        light = (0.3 * r + 0.59 * g + 0.11 * b) / 255
-        return (
-            '"'
-            + (
-                mix("#5a3a08", "#ffb81f", light / 0.6)
-                if light < 0.6
-                else mix("#ffb81f", "#fff3b0", (light - 0.6) / 0.4)
-            )
-            + '"'
-        )
+    def gold(_, light):
+        if light < 0.6:
+            return mix("#5a3a08", "#ffb81f", light / 0.6)
+        return mix("#ffb81f", "#fff3b0", (light - 0.6) / 0.4)
 
-    return re.sub(r'"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})"', gold, drawing)
+    return recolor(drawing, gold)
 
 
 def progress(total):

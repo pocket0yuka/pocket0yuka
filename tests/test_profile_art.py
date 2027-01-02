@@ -17,6 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 from profile_art import __main__ as program
 from profile_art import city, contributions, landmarks, snake
 from profile_art.iso import ZOOM, project
+from profile_art.theme import NIGHT, PAPER
 
 LEVELS = list(contributions.LEVELS)
 
@@ -140,6 +141,47 @@ class LandmarkTest(unittest.TestCase):
             self.assertTrue(int(r, 16) >= int(g, 16) >= int(b, 16))
 
 
+class ThemeTest(unittest.TestCase):
+    def parts(self, svg):
+        """色と背景を除いた、絵の骨組み。"""
+        return re.sub(r'#[0-9a-fA-F]{3,6}|<rect width="1280"[^>]*>', "", svg)
+
+    def test_both_themes_tell_the_same_story(self):
+        for count, total in ((some, 2933), (lambda d: 0, 0), (lambda d: 9, 5600), (lambda d: 1, 9000)):
+            a = activity(count, total)
+            night, paper = (ET.fromstring(city.draw_city(a, theme)) for theme in (NIGHT, PAPER))
+            texts = [
+                ["".join(t.itertext()) for t in svg.iter() if t.tag.endswith("text")]
+                for svg in (night, paper)
+            ]
+            self.assertEqual(*texts)
+            self.assertEqual(*(self.parts(snake.draw_snake(a, theme)) for theme in (NIGHT, PAPER)))
+
+    def test_one_shadow_per_building_only_on_paper(self):
+        a = activity(some)
+        self.assertEqual(city._shadows(a, NIGHT), "")
+        self.assertEqual(city._shadows(a, PAPER).count("z"), sum(1 for d in a.days if d.count))
+        self.assertIn('clip-path="url(#pl)"', city._shadows(a, PAPER))
+        self.assertEqual(city._shadows(activity(lambda d: 0), PAPER), "")
+
+    def test_night_colors_are_left_alone(self):
+        drawing = landmarks.ferris_wheel(0, 0)
+        self.assertEqual(NIGHT.tint(drawing), drawing)
+        self.assertNotEqual(PAPER.tint(drawing), drawing)
+
+    def test_captions_are_readable(self):
+        def light(color):
+            values = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        for theme in (NIGHT, PAPER):
+            for color in (theme.title, theme.text):
+                for sky in theme.sky:
+                    a, b = sorted((light(color), light(sky)))
+                    self.assertGreaterEqual((b + 0.05) / (a + 0.05), 4.5)
+
+
 class SnakeTest(unittest.TestCase):
     def test_eats_every_active_day_one_step_at_a_time(self):
         everything = {(w, d) for w in range(53) for d in range(7)}
@@ -192,7 +234,9 @@ class FetchTest(unittest.TestCase):
     def test_adds_up_every_year(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertIn("全期間 1422 回", self.run_program(folder, self.github))
-            self.assertEqual(sorted(os.listdir(folder)), ["city.svg", "snake.svg"])
+            self.assertEqual(
+                sorted(os.listdir(folder)), ["city-light.svg", "city.svg", "snake-light.svg", "snake.svg"]
+            )
 
     def test_retries_when_github_is_down_for_a_moment(self):
         failures = [urllib.error.URLError("down"), urllib.error.HTTPError("", 502, "", {}, None)]
@@ -204,7 +248,7 @@ class FetchTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             self.run_program(folder, github)
-            self.assertEqual(len(os.listdir(folder)), 2)
+            self.assertEqual(len(os.listdir(folder)), 4)
 
     def test_writes_nothing_when_github_keeps_failing(self):
         answers = {

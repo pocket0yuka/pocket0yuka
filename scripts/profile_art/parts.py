@@ -20,7 +20,7 @@ def car(x, y, d, c, bus=False):
             (x + 7, y + sg * (Wd + 20)),
             (x + 3, y + sg * Wd),
         ]
-    s += face(b, "#fff3c4", ' opacity=".17"')
+    s += face(b, "#fff3c4", ' opacity=".17" class="nl"')
     s += box(x - L, y - Wd, x + L, y + Wd, 1.5, 1.5 + h, c, mix(c, DARK, 0.28), mix(c, DARK, 0.45))
     if bus:
         s += (
@@ -67,7 +67,7 @@ def person(x, y, i):
 
 def lamp(x, y):
     a, b = project(x, y)
-    return f'<path d="M{num(a)} {num(b)}v-17" stroke="#7d88ad" stroke-width="1.1"/><circle cx="{num(a)}" cy="{num(b - 17)}" r="8" fill="url(#lg)"/><circle cx="{num(a)}" cy="{num(b - 17)}" r="1.7" fill="#fff0bd"/>'
+    return f'<path d="M{num(a)} {num(b)}v-17" stroke="#7d88ad" stroke-width="1.1"/><circle cx="{num(a)}" cy="{num(b - 17)}" r="8" class="nl" fill="url(#lg)"/><circle cx="{num(a)}" cy="{num(b - 17)}" r="1.7" fill="#fff0bd"/>'
 
 
 def sprite(x, y, dr, body, k=1):
@@ -119,7 +119,7 @@ def bicycle(c, sh):
 def motorcycle(c, sh):
     return (
         shadow(9)
-        + '<path d="M8 -6L24 -1V1H8z" fill="#fff3c4" opacity=".16"/>'
+        + '<path d="M8 -6L24 -1V1H8z" class="nl" fill="#fff3c4" opacity=".16"/>'
         + wheel(-6, 3.1)
         + wheel(6, 3.1)
         + f'<path d="M-7.5 -6.6H-1L1 -5H4L5.5 -8.4 6.6 -4.6 3 -2.4H-3z" fill="{c}"/><path d="M4.6 -9.6L6 -3.1" stroke="#aeb8d6" stroke-width="1.1"/><path d="M-2.2 -7.4L2 -4.4" stroke="#39456f" stroke-width="2" stroke-linecap="round"/><path d="M-2.2 -8L-.4 -12.2" stroke="{sh}" stroke-width="3.8" stroke-linecap="round"/><path d="M0 -11.4L4.4 -9.4" stroke="{sh}" stroke-width="1.4"/><circle cx=".7" cy="-15.8" r="2.6" fill="{c}"/><path d="M1.4 -16h2" stroke="#0b1020" stroke-width="1.5"/><circle cx="6.4" cy="-7.2" r="1.1" fill="#fff7cf"/><circle cx="-7.6" cy="-6" r=".9" fill="#ff4d5e"/>'

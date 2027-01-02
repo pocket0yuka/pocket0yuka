@@ -10,7 +10,6 @@ COS, SIN = math.cos(_ANGLE), math.sin(_ANGLE)
 TILT, ZOOM = 0.5, 1.05
 ORIGIN_X, ORIGIN_Y = 545, 54
 DARK = "#070a18"
-_GRADIENT = ["#22d3ee", "#60a5fa", "#a78bfa", "#d08cf0", "#f472b6"]
 
 
 def project(x, y, z=0):
@@ -63,7 +62,7 @@ def mix(a, b, t):
     )
 
 
-def season_color(t):
-    """0 が1年前の水色、1 が今週のピンク。"""
-    t = min(0.9999, max(0, t)) * (len(_GRADIENT) - 1)
-    return mix(_GRADIENT[int(t)], _GRADIENT[int(t) + 1], t % 1)
+def gradient(colors, t):
+    """並んだ色を、0 が最初の色、1 が最後の色になるようになめらかにつなぐ。"""
+    t = min(0.9999, max(0, t)) * (len(colors) - 1)
+    return mix(colors[int(t)], colors[int(t) + 1], t % 1)

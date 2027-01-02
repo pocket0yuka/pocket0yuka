@@ -9,7 +9,8 @@ import math
 import random
 
 from . import landmarks, parts
-from .iso import DARK, ZOOM, box, delta, ground, mix, num, outline, project, season_color, segment
+from .theme import NIGHT
+from .iso import ZOOM, box, delta, ground, mix, num, outline, project, gradient, segment
 
 PLOT = 21  # 1日分の土地の幅
 ROAD_X = 44  # 奥から手前へ走る道の、歩道も入れた幅
@@ -139,9 +140,9 @@ def _lane(street, direction):
     return STREETS[street] + WALK + LANES * (0.27 if direction > 0 else 0.73)
 
 
-def _building(rng, x, y, count, best, color):
+def _building(rng, theme, x, y, count, best, color):
     if count == best:
-        color = "#ffc857"
+        color = theme.accent
     height = building_height(count, best, x, y)
     x0, y0, x1, y1 = x + 2.2, y + 2.2, x + PLOT - 2.2, y + PLOT - 2.2
     width = x1 - x0
@@ -174,40 +175,75 @@ def _building(rng, x, y, count, best, color):
                     ]
                 )
         z += 6.4
-    drawing = box(x0, y0, x1, y1, 0, height, color, mix(color, DARK, 0.52), mix(color, DARK, 0.7))
+    drawing = box(
+        x0,
+        y0,
+        x1,
+        y1,
+        0,
+        height,
+        color,
+        mix(color, theme.shade, theme.front),
+        mix(color, theme.shade, theme.side),
+    )
     if steady:
-        drawing += f'<path d="{steady}" fill="#ffe9a8" opacity=".9"/>'
+        drawing += f'<path d="{steady}" fill="{theme.window}" opacity=".9"/>'
     if blinking:
-        drawing += f'<path d="{blinking}" fill="#ffe9a8" class="tw" style="animation-delay:-{rng.random() * 7:.1f}s"/>'
+        drawing += f'<path d="{blinking}" fill="{theme.window}" class="tw" style="animation-delay:-{rng.random() * 7:.1f}s"/>'
     return drawing
 
 
-def _tree(rng, x, y):
+def _tree(rng, theme, x, y):
     a, b = project(x + PLOT / 2 + rng.uniform(-3, 3), y + PLOT / 2 + rng.uniform(-3, 3))
-    size, green = rng.uniform(0.8, 1.1), rng.choice(["#2f9e6b", "#278a5f", "#3bb07a"])
+    size, green = rng.uniform(0.8, 1.1), rng.choice(theme.trees)
     return (
-        f'<path d="M{num(a)} {num(b)}v-4" stroke="#6b4a35" stroke-width="1.6"/>'
+        f'<path d="M{num(a)} {num(b)}v-4" stroke="{theme.trunk}" stroke-width="1.6"/>'
         f'<circle cx="{num(a)}" cy="{num(b - 7 * size)}" r="{num(4.6 * size)}" fill="{green}"/>'
-        f'<circle cx="{num(a - 1.3)}" cy="{num(b - 8.6 * size)}" r="{num(2.2 * size)}" fill="#6fdca5" opacity=".55"/>'
+        f'<circle cx="{num(a - 1.3)}" cy="{num(b - 8.6 * size)}" r="{num(2.2 * size)}" fill="{theme.leaf}" opacity=".55"/>'
     )
 
 
-def _blocks(activity):
-    """(列, 区画) ごとに、奥から順に重ねた建物と木を返す。奥の列が前半の28週、手前が後半。"""
+def _lot(day):
+    """その日の土地の、奥の角の位置。奥の列が前半の28週、手前の列が後半。"""
+    week, weekday = divmod(day.index, 7)
+    row, column = divmod(week, 28)
+    block, column = divmod(column, 7)
+    return block * BLOCK + column * PLOT, (FRONT_ROW if row else BACK_ROW) + weekday * PLOT
+
+
+def _blocks(activity, theme):
+    """(列, 区画) ごとに、奥から順に重ねた建物と木を返す。"""
     lots = collections.defaultdict(list)
     for day in activity.days:
-        week, weekday = divmod(day.index, 7)
-        row, column = divmod(week, 28)
-        block, column = divmod(column, 7)
-        x = block * BLOCK + column * PLOT
-        y = (FRONT_ROW if row else BACK_ROW) + weekday * PLOT
+        week = day.index // 7
+        row, block = week // 28, week % 28 // 7
+        x, y = _lot(day)
         rng = random.Random(day.date.toordinal())  # 日付で決めるので、街が流れても同じ建物のまま
         if day.count:
-            drawing = _building(rng, x, y, day.count, activity.best, season_color(week / 52))
+            drawing = _building(
+                rng, theme, x, y, day.count, activity.best, gradient(theme.buildings, week / 52)
+            )
         else:
-            drawing = _tree(rng, x, y)
+            drawing = theme.tint(_tree(rng, theme, x, y))
         lots[row, block].append((project(x, y)[1], drawing))
     return {key: "".join(d for _, d in sorted(items, key=lambda i: i[0])) for key, items in lots.items()}
+
+
+def _shadows(activity, theme):
+    """建物の影。道や木の下になるように、地面のすぐ上にまとめて描く。土台の外へは出さない。"""
+    shadows = ""
+    for day in activity.days:
+        if not (theme.shadow and day.count):
+            continue
+        x, y = _lot(day)
+        height = building_height(day.count, activity.best, x, y)
+        x0, y0, x1, y1 = x + 2.2, y + 2.2, x + PLOT - 2.2, y + PLOT - 2.2
+        dx, dy = height * 0.42, height * 0.1
+        corners = [(x0, y1), (x1, y1), (x1 + dx, y1 + dy), (x1 + dx, y0 + dy), (x1, y0)]
+        shadows += outline([project(*c) for c in corners])
+    return (
+        f'<path d="{shadows}" fill="{theme.shadow}" opacity=".13" clip-path="url(#pl)"/>' if shadows else ""
+    )
 
 
 def _vehicles(activity, motion, rng):
@@ -331,7 +367,7 @@ def _abduction(motion):
     )
 
 
-def _landmarks(total):
+def _landmarks(total, theme):
     built, gold, _ = landmarks.progress(total)
     drawing = ""
     top = FRONT + STREET + 6
@@ -339,38 +375,37 @@ def _landmarks(total):
         if i > built:
             break
         x, y = (i // 2) * BLOCK + (110 if i % 2 else 38), top + 21
-        drawing += ground(x - 32, top, x + 32, top + 42, "#5a4a1c" if i < gold else "#1b2947")
+        drawing += ground(x - 32, top, x + 32, top + 42, theme.gold_lot if i < gold else theme.landmark_lot)
         if i == built:
-            drawing += landmarks.construction(x, y, total % landmarks.STEP / landmarks.STEP)
+            drawing += theme.tint(landmarks.construction(x, y, total % landmarks.STEP / landmarks.STEP))
         else:
-            drawing += landmarks.gild(draw(x, y)) if i < gold else draw(x, y)
+            drawing += landmarks.gild(draw(x, y)) if i < gold else theme.tint(draw(x, y))
     return drawing
 
 
-def _ground():
-    asphalt, pavement = "#1d2340", "#333b61"
+def _ground(theme):
     edge = outline(
         [project(-8, -8), project(WIDTH + 8, -8), project(WIDTH + 8, DEPTH + 6), project(-8, DEPTH + 6)]
     )
-    out = box(-8, -8, WIDTH + 8, DEPTH + 6, -9, 0, "#10152e", "#0a0e22", "#080b1b")
-    out += f'<path d="{edge}" fill="none" stroke="#6d5dfc" stroke-opacity=".7" stroke-width="1.2"/>'
+    out = box(-8, -8, WIDTH + 8, DEPTH + 6, -9, 0, *theme.plate)
+    out += f'<path d="{edge}" fill="none" stroke="{theme.edge}" stroke-opacity=".7" stroke-width="1.2"/>'
     for y in (BACK_ROW, FRONT_ROW):
         for b in range(4):
-            out += ground(b * BLOCK - 1, y - 1, b * BLOCK + 7 * PLOT + 1, y + 7 * PLOT + 1, "#15203a")
+            out += ground(b * BLOCK - 1, y - 1, b * BLOCK + 7 * PLOT + 1, y + 7 * PLOT + 1, theme.lot)
     for s in STREETS.values():
-        out += ground(-8, s, WIDTH + 8, s + STREET, pavement)
+        out += ground(-8, s, WIDTH + 8, s + STREET, theme.pavement)
     lines = stripes = ""
     for j in range(3):
         x = (j + 1) * BLOCK - ROAD_X
-        out += ground(x, -8, x + ROAD_X, DEPTH + 6, pavement) + ground(
-            x + 5, -8, x + ROAD_X - 5, DEPTH + 6, asphalt
+        out += ground(x, -8, x + ROAD_X, DEPTH + 6, theme.pavement) + ground(
+            x + 5, -8, x + ROAD_X - 5, DEPTH + 6, theme.asphalt
         )
         center = x + ROAD_X / 2
         lines += segment((center, 0), (center, AVENUE - 6)) + segment(
             (center, FRONT_ROW + 6), (center, FRONT - 6)
         )
     for s in STREETS.values():
-        out += ground(-8, s + WALK, WIDTH + 8, s + WALK + LANES, asphalt)
+        out += ground(-8, s + WALK, WIDTH + 8, s + WALK + LANES, theme.asphalt)
         for b in range(4):
             lines += segment((b * BLOCK + 12, s + STREET / 2), (b * BLOCK + 7 * PLOT - 12, s + STREET / 2))
         for j in range(3):
@@ -386,8 +421,8 @@ def _ground():
                     [project(u, v), project(u + w, v), project(u + w, v + h), project(u, v + h)]
                 )
     return (
-        f'{out}<path d="{lines}" stroke="#ffc857" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray="6 6" fill="none"/>'
-        f'<path d="{stripes}" fill="#cfd6f2" opacity=".55"/>'
+        f'{out}<path d="{lines}" stroke="{theme.line}" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray="6 6" fill="none"/>'
+        f'<path d="{stripes}" fill="{theme.stripe}" opacity=".55"/>'
     )
 
 
@@ -419,19 +454,19 @@ def _clip_paths():
     )
 
 
-def _captions(activity):
-    gray = "#9aa4b0"
+def _captions(activity, theme):
+    gray = theme.text
     total = activity.all_time_total
     *_, remaining = landmarks.progress(total)
     out = (
-        f'<text x="56" y="106" font-size="76" font-weight="300" letter-spacing="-3" fill="#f0f6fc">{activity.year_total:,}</text>'
+        f'<text x="56" y="106" font-size="76" font-weight="300" letter-spacing="-3" fill="{theme.title}">{activity.year_total:,}</text>'
         f'<text x="60" y="138" font-size="17" fill="{gray}">contributions in a year</text>'
     )
     if activity.best:
         days = f'{activity.active_days} active day{"" if activity.active_days == 1 else "s"}'
         out += (
             f'<text x="60" y="164" font-size="15" fill="{gray}">{days}</text>'
-            '<rect x="60" y="180" width="10" height="10" rx="2" fill="#ffc857"/>'
+            f'<rect x="60" y="180" width="10" height="10" rx="2" fill="{theme.accent}"/>'
             f'<text x="80" y="190" font-size="15" fill="{gray}">Best day: {activity.best:,}</text>'
         )
     filled = 250 if remaining is None else 250 * (total % landmarks.STEP) / landmarks.STEP
@@ -442,25 +477,30 @@ def _captions(activity):
     else:
         goal = f"{remaining} to the next landmark"
     return out + (
-        f'<text x="60" y="352" font-size="30" font-weight="300" fill="#f0f6fc">{total:,}<tspan font-size="16" dx="8" font-weight="400" fill="{gray}">all time</tspan></text>'
-        '<rect x="60" y="368" width="250" height="7" rx="3.5" fill="#fff" opacity=".14"/>'
-        f'<rect x="60" y="368" width="{filled:.0f}" height="7" rx="3.5" fill="#ffc857"/>'
+        f'<text x="60" y="352" font-size="30" font-weight="300" fill="{theme.title}">{total:,}<tspan font-size="16" dx="8" font-weight="400" fill="{gray}">all time</tspan></text>'
+        f'<rect x="60" y="368" width="250" height="7" rx="3.5" fill="{theme.track}" opacity=".14"/>'
+        f'<rect x="60" y="368" width="{filled:.0f}" height="7" rx="3.5" fill="{theme.accent}"/>'
         f'<text x="60" y="397" font-size="15" fill="{gray}">{goal}</text>'
     )
 
 
-def draw_city(activity):
-    rng = random.Random(7)
-    motion = _Motion()
-    stars = "".join(
+def _stars(rng):
+    return "".join(
         f'<circle cx="{rng.randint(10, 1270)}" cy="{rng.randint(6, 230)}" r="{rng.choice([0.6, 0.8, 1.1])}" fill="#fff" opacity="{rng.uniform(0.25, 0.8):.2f}"/>'
         for _ in range(70)
     )
-    blocks = _blocks(activity)
+
+
+def draw_city(activity, theme=NIGHT):
+    rng = random.Random(7)
+    motion = _Motion()
+    stars = _stars(rng)
+    corner = f' rx="{theme.corner}"' if theme.corner else ""
+    blocks = _blocks(activity, theme)
     vehicles = _vehicles(activity, motion, rng)
     people = _people(activity, motion, rng)
     on_plate = lambda drawing: f'<g clip-path="url(#pl)">{drawing}</g>'
-    across = lambda road, band: f'<g clip-path="url(#c{band})">{vehicles["across", road]}</g>'
+    across = lambda road, band: f'<g clip-path="url(#c{band})">{theme.tint(vehicles["across", road])}</g>'
 
     def row(number, band):
         return "".join(blocks.get((number, b), "") + (across(b, band) if b < 3 else "") for b in range(4))
@@ -468,7 +508,7 @@ def draw_city(activity):
     def street(name):
         y = STREETS[name]
         lamps = "".join(parts.lamp(b * BLOCK + u, y + 2) for b in range(4) for u in (36, 110))
-        return (
+        return theme.tint(
             lamps
             + on_plate(people[name, 0] + vehicles[name, 1] + vehicles[name, -1])
             + _signals(y + STREET - 2)
@@ -477,23 +517,24 @@ def draw_city(activity):
 
     # 奥にあるものから順に重ねる
     scene = (
-        _ground()
+        _ground(theme)
+        + _shadows(activity, theme)
         + row(0, "A")
         + street("avenue")
         + row(1, "B")
-        + _abduction(motion)
+        + theme.tint(_abduction(motion))
         + street("front")
         + "".join(across(b, "C") for b in range(3))
-        + _landmarks(activity.all_time_total)
-        + on_plate(_chases(motion))
+        + _landmarks(activity.all_time_total, theme)
+        + on_plate(theme.tint(_chases(motion)))
     )
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 440" '
         "font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif\">"
-        f'<style>{"".join(motion.css)}{_STYLE}</style><defs>{_clip_paths()}'
-        '<radialGradient id="hz"><stop stop-color="#7a5cff" stop-opacity=".42"/><stop offset="1" stop-color="#7a5cff" stop-opacity="0"/></radialGradient>'
+        f'<style>{"".join(motion.css)}{_STYLE}{"" if theme.lights else ".nl{display:none}"}</style><defs>{_clip_paths()}'
+        f'<radialGradient id="hz"><stop stop-color="{theme.halo}" stop-opacity=".42"/><stop offset="1" stop-color="{theme.halo}" stop-opacity="0"/></radialGradient>'
         '<radialGradient id="lg"><stop stop-color="#ffe9a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>'
-        '<linearGradient id="k" x2="0" y2="1"><stop stop-color="#05060f"/><stop offset="1" stop-color="#100c2c"/></linearGradient></defs>'
-        f'<rect width="1280" height="440" fill="url(#k)"/>{stars}<ellipse cx="850" cy="230" rx="520" ry="230" fill="url(#hz)"/>'
-        f"{scene}{_captions(activity)}</svg>"
+        f'<linearGradient id="k" x2="0" y2="1"><stop stop-color="{theme.sky[0]}"/><stop offset="1" stop-color="{theme.sky[1]}"/></linearGradient></defs>'
+        f'<rect width="1280" height="440"{corner} fill="url(#k)"/>{stars if theme.lights else ""}<ellipse cx="850" cy="230" rx="520" ry="230" fill="url(#hz)"/>'
+        f"{scene}{_captions(activity, theme)}</svg>"
     )
