@@ -60,7 +60,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           git init --quiet --initial-branch=output
-          git add -- city.svg snake.svg
+          git add -- city.svg city-light.svg snake.svg snake-light.svg
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit --quiet -m "Update profile pictures"

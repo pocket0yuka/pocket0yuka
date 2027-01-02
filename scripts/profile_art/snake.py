@@ -2,9 +2,9 @@
 
 from .contributions import WEEKS
 from .iso import mix, num
+from .theme import NIGHT
 
 CELL, LEFT, TOP = 22, 60, 36
-COLORS = ["#161b33", "#2b4a8f", "#5b6ee0", "#a78bfa", "#f472b6"]
 BODY = 17
 ANGLES = {(1, 0): 0, (0, 1): 90, (-1, 0): 180, (0, -1): 270}
 LONGEST_TRIP = 28  # 秒。マスが多いときは、速く進んで長くなりすぎないようにする
@@ -48,7 +48,7 @@ def find_route(cells):
     return path, eaten
 
 
-def draw_snake(activity):
+def draw_snake(activity, theme=NIGHT):
     cells = {(d.index // 7, d.index % 7): d.level if d.count else 0 for d in activity.days}
     path, eaten = find_route({cell for cell, level in cells.items() if level})
     last = len(path) - 1
@@ -82,7 +82,7 @@ def draw_snake(activity):
     refill = 100 * (last / speed + 0.4) / loop
     for (column, row), level in sorted(cells.items()):
         square = f'x="{LEFT + column * CELL}" y="{TOP + row * CELL}" width="16" height="16" rx="4"'
-        grid += f'<rect {square} fill="{COLORS[0]}"/>'
+        grid += f'<rect {square} fill="{theme.cells[0]}"/>'
         if level:
             step, name = eaten[column, row], f"e{column}_{row}"
             css += (
@@ -91,7 +91,9 @@ def draw_snake(activity):
                 f"{percent(step + 0.25)},{refill:.2f}%{{transform:scale(0)}}"
                 f"{min(99.5, refill + 4):.2f}%,to{{transform:scale(1)}}}}"
             )
-            grid += f'<rect class="e" {square} fill="{COLORS[level]}" style="animation:{name} {timing}"/>'
+            grid += (
+                f'<rect class="e" {square} fill="{theme.cells[level]}" style="animation:{name} {timing}"/>'
+            )
 
     body = ""
     for i in range(BODY, 0, -1):
@@ -99,16 +101,17 @@ def draw_snake(activity):
         spot = '<circle r="2.6" fill="#fff3c4" opacity=".75"/>' if i % 3 == 0 and i < 15 else ""
         body += (
             f'<g class="s" style="animation-delay:{i * 0.42 / speed:.3f}s">'
-            f'<circle r="{radius}" fill="{mix("#ffc857", "#ff8a5c", i / BODY)}"/>{spot}</g>'
+            f'<circle r="{radius}" fill="{mix(*theme.snake, i / BODY)}"/>{spot}</g>'
         )
     head = (
         '<g class="s"><g class="h"><path class="tg" d="M12 0h7M19 0l4 -2.6M19 0l4 2.6" stroke="#ff4d6d" stroke-width="1.8" stroke-linecap="round" fill="none"/>'
-        '<path d="M-9 -9Q4 -13 12 -6Q16 0 12 6Q4 13 -9 9z" fill="#ffc857"/>'
+        f'<path d="M-9 -9Q4 -13 12 -6Q16 0 12 6Q4 13 -9 9z" fill="{theme.snake[0]}"/>'
         '<circle cx="4" cy="-6" r="3.6" fill="#fff"/><circle cx="4" cy="6" r="3.6" fill="#fff"/>'
         '<circle cx="5.4" cy="-6" r="1.9" fill="#11162b"/><circle cx="5.4" cy="6" r="1.9" fill="#11162b"/></g></g>'
     )
+    corner = f' rx="{theme.corner}"' if theme.corner else ""
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 220"><style>{css}</style>'
-        '<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="#070816"/><stop offset="1" stop-color="#100c2c"/></linearGradient></defs>'
-        f'<rect width="1280" height="220" fill="url(#k)"/>{grid}{body}{head}</svg>'
+        f'<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="{theme.snake_sky[0]}"/><stop offset="1" stop-color="{theme.snake_sky[1]}"/></linearGradient></defs>'
+        f'<rect width="1280" height="220"{corner} fill="url(#k)"/>{grid}{body}{head}</svg>'
     )

@@ -7,6 +7,7 @@ import sys
 from .city import draw_city
 from .contributions import fetch_activity
 from .snake import draw_snake
+from .theme import NIGHT, PAPER
 
 
 def main():
@@ -14,8 +15,10 @@ def main():
     activity = fetch_activity(login, os.environ["GITHUB_TOKEN"])
     # 全部描けてから書き出す。途中で失敗したら、公開中の絵には触らない
     pictures = {
-        "city.svg": draw_city(activity),
-        "snake.svg": draw_snake(activity),
+        "city.svg": draw_city(activity, NIGHT),
+        "city-light.svg": draw_city(activity, PAPER),
+        "snake.svg": draw_snake(activity, NIGHT),
+        "snake-light.svg": draw_snake(activity, PAPER),
     }
     folder.mkdir(parents=True, exist_ok=True)
     for name, svg in pictures.items():
