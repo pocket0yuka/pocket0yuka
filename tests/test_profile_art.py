@@ -98,6 +98,14 @@ class CityTest(unittest.TestCase):
         self.assertEqual(sum(city.traffic(activity(lambda d: 0))), 8 + 12)
         self.assertEqual(sum(city.traffic(activity(lambda d: 500))), 30 + 40)
 
+    def test_bicycles_motorcycles_and_runners_never_overlap(self):
+        for active in range(31):
+            first = dt.date(2027, 1, 2) - dt.timedelta(days=active)
+            svg = city.draw_city(activity(lambda d: 20 if d > first else 0))
+            moving = re.findall(r"animation:((?:bk|mt|rn)\w+ \d+s -\d+s)", svg)
+            self.assertGreaterEqual(len(moving), 5)
+            self.assertEqual(len(moving), len(set(moving)), active)
+
     def test_every_moving_thing_has_its_motion(self):
         for a in (activity(some, 2933), activity(lambda d: 0), activity(lambda d: 99, 9000)):
             svg = city.draw_city(a)

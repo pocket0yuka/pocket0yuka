@@ -248,7 +248,7 @@ def _vehicles(activity, motion, rng):
         name = f'bk{"p" if direction > 0 else "n"}{street[0]}'
         motion.route(name, stops, move=7.2, delay=0.1)
         body = parts.sprite(*stops[0], direction, parts.bicycle(*_BIKES[i % 4]))
-        layers[street, direction] += motion.follow(name, (i * 2 + 1) % 4, body)
+        layers[street, direction] += motion.follow(name, (i * 2 + 1 + i // 3) % 4, body)
     for i in range(motorcycles):
         street, direction = ("front", "avenue")[i % 2], (-1, 1)[i % 2]
         stops = _east_west(72, _lane(street, direction), direction)
@@ -284,7 +284,7 @@ def _people(activity, motion, rng):
         name = f'rn{"p" if direction > 0 else "n"}{street[0]}{side}'
         motion.route(name, stops, move=8, delay=0.2)
         body = parts.sprite(*stops[0], direction, parts.runner(_RUNNERS[i % 4], "#ffffff"))
-        layers[street, side] += motion.follow(name, (i + 1) % 4, body)
+        layers[street, side] += motion.follow(name, (i + 1 + i // 4) % 4, body)
     return layers
 
 
